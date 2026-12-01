@@ -1,12 +1,21 @@
-import { PrismaClient } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
 
-const globalForPrisma = globalThis as {
-  prisma?: PrismaClient;
-};
+export async function GET() {
+  try {
+    const stocks = await prisma.stock.findMany({
+      take: 5,
+    });
 
-export const prisma =
-  globalForPrisma.prisma ?? new PrismaClient();
+    return Response.json({
+      success: true,
+      stocks,
+    });
+  } catch (error) {
+    console.error(error);
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+    return Response.json(
+      { success: false, error: "Database connection failed"},
+      { status: 500 }
+    );
+  }
 }
