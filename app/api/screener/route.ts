@@ -1,67 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@/generated/prisma";
+import { prisma } from "@/lib/prisma";
 import { calculateTechnicalIndicators } from "@/lib/technicalIndicators";
 import { calculateStockScore } from "@/lib/stockScreener";
 import type { FinancialMetrics } from "@/lib/types";
 
-const prisma = new PrismaClient();
-
 export async function GET(request: NextRequest) {
     try {
-        const limitParam =
-            request.nextUrl.searchParams.get("limit");
+        // Get and validate limit
+        const limitParam = request.nextUrl.searchParams.get("limit");
+        const parsedLimit = Number(limitParam);
 
-        const limit = limitParam
-            ? Math.min(Number(limitParam), 100)
+        const limit = limitParam && Number.isFinite(parsedLimit)
+            ? Math.max(1, Math.min(parsedLimit, 100))
             : 50;
 
-        // --------------------------------
-        // Get stocks that have cached
-        // financial metrics
-        // --------------------------------
+        // 1. Get stocks from Stock table
+        const stocks = await prisma.stock.findMany({
+            take: limit,
+            orderBy: {
+                symbol: "asc",
+            },
+        });
 
-        const cachedMetrics =
-            await prisma.financialMetric.findMany({
-                take: limit,
-                orderBy: {
-                    symbol: "asc",
+        const symbols = stocks.map((stock) => stock.symbol);
+
+        // 2. Fetch financial metrics and historical prices
+        const [allMetrics, allHistory] = await Promise.all([
+            prisma.financialMetric.findMany({
+                where: {
+                    symbol: {
+                        in: symbols,
+                    },
                 },
-            });
+            }),
 
-        const results = [];
-
-        for (const metrics of cachedMetrics) {
-            const symbol = metrics.symbol;
-
-            // --------------------------------
-            // Find stock information if it
-            // exists in Stock table
-            // --------------------------------
-
-            const stock =
-                await prisma.stock.findUnique({
-                    where: {
-                        symbol,
+            prisma.historicalPrice.findMany({
+                where: {
+                    symbol: {
+                        in: symbols,
                     },
-                });
+                },
+                orderBy: {
+                    date: "asc",
+                },
+            }),
+        ]);
 
-            // --------------------------------
-            // Get cached historical prices
-            // --------------------------------
+        // 3. Group data by stock symbol
+        const metricsMap = new Map(
+            allMetrics.map((metric) => [metric.symbol, metric])
+        );
 
-            const history =
-                await prisma.historicalPrice.findMany({
-                    where: {
-                        symbol,
-                    },
-                    orderBy: {
-                        date: "asc",
-                    },
-                });
+        const historyMap = new Map<string, typeof allHistory>();
 
-            // --------------------------------
-            // Convert Prisma Date → string
-            // --------------------------------
+        for (const item of allHistory) {
+            const existing = historyMap.get(item.symbol) ?? [];
+            existing.push(item);
+            historyMap.set(item.symbol, existing);
+        }
+
+        // 4. Calculate scores for each stock
+        const results = stocks.map((stock) => {
+            const metrics = metricsMap.get(stock.symbol) ?? null;
+            const history = historyMap.get(stock.symbol) ?? [];
 
             const pricePoints = history.map((item) => ({
                 date: item.date.toISOString(),
@@ -75,22 +76,14 @@ export async function GET(request: NextRequest) {
                 vwap: item.vwap,
             }));
 
-            // --------------------------------
-            // Calculate technical indicators
-            // --------------------------------
-
             let technical = null;
 
             if (pricePoints.length > 0) {
                 const technicalData =
-                    calculateTechnicalIndicators(
-                        pricePoints
-                    );
+                    calculateTechnicalIndicators(pricePoints);
 
                 const latest =
-                    technicalData[
-                        technicalData.length - 1
-                    ];
+                    technicalData[technicalData.length - 1];
 
                 if (latest) {
                     technical = {
@@ -105,63 +98,62 @@ export async function GET(request: NextRequest) {
                 }
             }
 
-            // --------------------------------
-            // Calculate InvestAI score
-            // --------------------------------
-
             const score = calculateStockScore(
-                metrics as FinancialMetrics,
+                metrics as FinancialMetrics | null,
                 technical
             );
 
-            results.push({
-                symbol,
+            const missingData: string[] = [];
 
-                companyName:
-                    stock?.companyName ?? symbol,
+            if (!metrics) {
+                missingData.push("Financial metrics");
+            }
 
-                market:
-                    stock?.market ?? "Unknown",
+            if (history.length === 0) {
+                missingData.push("Historical prices");
+            }
 
-                sector:
-                    stock?.sector ?? null,
+            if (!technical) {
+                missingData.push("Technical indicators");
+            }
 
-                industry:
-                    stock?.industry ?? null,
+            return {
+                symbol: stock.symbol,
+                companyName: stock.companyName,
+                market: stock.market,
+                currency: stock.currency,
+                sector: stock.sector,
+                industry: stock.industry,
 
                 score: score.score,
-
                 label: score.label,
 
-                fundamentalsScore:
-                    score.fundamentalsScore,
+                fundamentalsScore: score.fundamentalsScore,
+                valuationScore: score.valuationScore,
+                technicalScore: score.technicalScore,
 
-                technicalScore:
-                    score.technicalScore,
+                analysisStatus:
+                    missingData.length === 0 ? "complete" : "partial",
+
+                missingData,
 
                 reasons: score.reasons,
-
                 technical,
-
                 metrics,
-            });
-        }
+                historicalPriceCount: history.length,
+            };
+        });
 
-        // --------------------------------
-        // Highest score first
-        // --------------------------------
-
+        // 5. Sort highest score first
         results.sort((a, b) => b.score - a.score);
 
         return NextResponse.json({
             count: results.length,
             results,
         });
+
     } catch (error) {
-        console.error(
-            "Screener error:",
-            error
-        );
+        console.error("Screener error:", error);
 
         return NextResponse.json(
             {
