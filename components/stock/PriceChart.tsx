@@ -345,11 +345,11 @@ export default function PriceChart({
                                 tickFormatter={(
                                     value
                                 ) =>
-                                    `$${Number(
+                                    `${Number(
                                         value
                                     ).toFixed(
                                         0
-                                    )}`
+                                    )} kr`
                                 }
                             />
 
@@ -365,11 +365,11 @@ export default function PriceChart({
                                     value,
                                     name
                                 ) => [
-                                    `$${Number(
+                                    `${Number(
                                         value
                                     ).toFixed(
                                         2
-                                    )}`,
+                                    )} kr`,
                                     name,
                                 ]}
                             />
