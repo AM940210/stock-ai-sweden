@@ -359,9 +359,12 @@ export default function Home() {
                       >
 
                         <td className="px-5 py-4">
-                          <p className="font-semibold">
+                          <a 
+                            href={`/stocks/${encodeURIComponent(stock.symbol)}`}
+                            className="font-semibold text-blue-600 hover:text-blue-800 hover:undeline"
+                          >
                             {stock.symbol}
-                          </p>
+                          </a>
 
                           <p className="mt-1 text-xs text-slate-500">
                             {stock.companyName}

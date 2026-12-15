@@ -1,55 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { calculateTechnicalIndicators } from "@/lib/technicalIndicators";
 import { updateStockSchema } from "@/lib/validators/stock";
 
-type RouteContext = {
-    params: Promise<{
-        symbol: string;
-    }>;
-};
 
 export async function GET(
     request: NextRequest,
-    context: RouteContext
+    { params }: { params: Promise<{ symbol: string }> }
 ){
     try {
-        const { symbol } = await context.params;
+        const { symbol } = await params;
+        const decodedSymbol = decodeURIComponent(symbol);
 
         const stock = await prisma.stock.findUnique({
-            where: {
-                symbol,
-            },
+            where: { symbol: decodedSymbol },
         });
 
         if (!stock) {
             return NextResponse.json(
-                {
-                    error: "Stock not found",
-                },
-                {
-                    status: 404,
-                }
+                { error: "Stock not found" },
+                { status: 404 }
             );
         }
 
-        return NextResponse.json(stock);
+        const history = await prisma.historicalPrice.findMany({
+            where: { symbol: decodedSymbol },
+            orderBy: { date: "asc" },
+        });
+
+        const pricePoints = history.map((item) => ({
+            date: item.date.toISOString(),
+            open: item.open,
+            high: item.high,
+            low: item.low,
+            close: item.close,
+            volume: item.volume,
+            change: item.change,
+            changePercent: item.changePercent,
+            vwap: item.vwap,
+        }));
+
+        const technicalData =
+            pricePoints.length > 0
+                ? calculateTechnicalIndicators(pricePoints)
+                : [];
+
+        return NextResponse.json({
+            stock,
+            historicalPriceCount: history.length,
+            prices: technicalData,
+        });
     } catch (error) {
-        console.error(error);
+        console.error("Stock details API error:", error);
 
         return NextResponse.json(
-            {
-                error: "Internal server error",
-            },
-            {
-                status: 500,
-            }
+            { error: "Internal server error" },
+            { status: 500 }
         );
     }
 }
 
 export async function PATCH(
     request: Request,
-    context: RouteContext
+    context: { params: Promise<{ symbol: string }>}
 ){
     try {
         const { symbol } = await context.params;
@@ -111,7 +124,7 @@ export async function PATCH(
 
 export async function DELETE(
     request: Request,
-    context: RouteContext
+    context: { params: Promise<{ symbol: string }> }
 ){
     try {
         const { symbol } = await context.params;
