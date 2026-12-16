@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@/generated/prisma";
+import { prisma } from "@/lib/prisma";
 
-const prisma = new PrismaClient();
 
 export async function GET(request: NextRequest) {
     const symbol = request.nextUrl.searchParams.get("symbol");
@@ -17,121 +16,57 @@ export async function GET(request: NextRequest) {
 
     try {
         // 1.Check database first
-        const cachedProfile =
-            await prisma.companyProfile.findUnique({
+        const stock =
+            await prisma.stock.findUnique({
                 where: {
-                    symbol: normalizedSymbol
+                    symbol: normalizedSymbol,
                 },
             });
 
-        if (cachedProfile) {
-            const now = new Date();
-
-            const age =
-                now.getTime() -
-                cachedProfile.updatedAt.getTime();
-
-            const oneDay =
-                24 * 60 * 60 * 1000;
-
-            // Use cached profile if it is less than 24 hours old
-            if (age < oneDay) {
-                return NextResponse.json(cachedProfile);
-            }
-        }
-
-        // 2. Cache is missing or outdated FMP
-        const response = await fetch(
-            `https://financialmodelingprep.com/stable/profile?symbol=${encodeURIComponent(
-                normalizedSymbol
-            )}&apikey=${process.env.FMP_API_KEY}`,
-            {
-                cache: "no-store",
-            }
-        );
-
-        if (!response.ok) {
-            const text = await response.text();
-
-            console.error(
-                "FMP company profile error:",
-                response.status,
-                text
-            );
-
-            // FMP failed but cached data exists
-            if (cachedProfile) {
-                return NextResponse.json(cachedProfile);
-            }
-
-            return NextResponse.json(
-                {
-                    error: "FMP request failed",
-                    status: response.status,
-                    details: text,
+        // 2. Find existing company profile
+        const profile = 
+            await prisma.companyProfile.findUnique({
+                where: {
+                    symbol: normalizedSymbol,
                 },
-                { status: response.status }
-            );
-        }
+            });
 
-        const data = await response.json();
-
-        if (!Array.isArray(data) || data.length === 0) {
-            if (cachedProfile) {
-                return NextResponse.json(cachedProfile);
-            }
-
+       
+        // 3. Return 404 if neither record exists
+        if (!stock && !profile) {
             return NextResponse.json(
                 { error: "Company not found" },
                 { status: 404 }
             );
         }
 
-        const company = data[0];
+        // 4. Build company information
+        const company = {
+            symbol: normalizedSymbol,
+            companyName: stock?.companyName ??
+            profile?.companyName ?? normalizedSymbol,
+            price: stock?.currentPrice ?? 
+            profile?.price ?? 0,
+            change: profile?.change ?? 0,
+            changePercentage:
+            profile?.changePercentage ?? 0,
+            exchange: stock?.market ??
+            profile?.exchange ?? "NASDAQ Stockholm",
+            industry: profile?.industry ?? "",
+            sector: stock?.sector ??
+            profile?.sector ?? "",
+            website: profile?.website ?? "",
+            image: profile?.image ?? "",
+            ceo: profile?.ceo ?? "",
+            marketCap: profile?.marketCap ?? 0,
+            country: profile?.country ?? "Sweden",
+        };
 
-        // 3. Save/Update database
-        const savedProfile =
-            await prisma.companyProfile.upsert({
-                where: {
-                    symbol: normalizedSymbol,
-                },
-                update: {
-                    companyName: company.companyName,
-                    price: company.price,
-                    change: company.change,
-                    changePercentage:
-                        company.changePercentage,
-                    exchange: company.exchange,
-                    industry: company.industry,
-                    sector: company.sector,
-                    website: company.website,
-                    image: company.image,
-                    ceo: company.ceo,
-                    marketCap: company.marketCap,
-                    country: company.country,
-                },
-                create: {
-                    symbol: normalizedSymbol,
-                    companyName: company.companyName,
-                    price: company.price,
-                    change: company.change,
-                    changePercentage:
-                        company.changePercentage,
-                    exchange: company.exchange,
-                    industry: company.industry,
-                    sector: company.sector,
-                    website: company.website,
-                    image: company.image,
-                    ceo: company.ceo,
-                    marketCap: company.marketCap,
-                    country: company.country,
-                },
-            });
-
-        return NextResponse.json(savedProfile);
+       
+        return NextResponse.json(company);
     } catch (error) {
         console.error(
-            "Company profile route error:",
+            "Company API error:",
             error
         );
 
