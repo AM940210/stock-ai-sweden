@@ -1,3 +1,5 @@
+import { timeStamp } from "console";
+
 export interface YahooPrice {
     date: Date;
     open: number;
@@ -91,4 +93,86 @@ export async function getHistoricalPrices(
     }
 
     return prices;
+}
+
+export interface LatestYahooPrice {
+    symbol: string;
+    price: number;
+    previousClose: number;
+    change: number;
+    changePercent: number;
+    date: Date;
+}
+
+export async function getLatestPrice(
+    yahooSymbol: string
+): Promise<LatestYahooPrice> {
+    const url = new URL(
+        `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}`
+    );
+
+    url.searchParams.set("range", "5d");
+    url.searchParams.set("interval", "1d");
+
+    const response = await fetch(url.toString(), {
+        headers: {
+            "User-Agent": "Mozilla/5.0",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+        throw new Error(
+            `Yahoo Finance request failed: HTTP ${response.status}`
+        );
+    }
+
+    const data = await response.json();
+    const result = data.chart?.result?.[0];
+
+    if (!result?.timestamp?.length) {
+        throw new Error(`No price data found for ${yahooSymbol}`);
+    }
+
+    const quotes = result.indicators?.quote?.[0];
+    const closes = quotes?.close ?? [];
+
+    const validPrices = closes
+        .map((close: number | null, index: number) => ({
+            close,
+            timestamp: result.timestamp[index],
+        }))
+        .filter(
+            (item: { close: number | null; timestamp: number }) =>
+                item.close !== null &&
+                Number.isFinite(item.close)
+        );
+
+    if (validPrices.length === 0) {
+        throw new Error(`No valid closing prices for ${yahooSymbol}`);
+    }
+
+    const latest = validPrices[validPrices.length - 1];
+    const previous = validPrices[validPrices.length - 2];
+
+    const price = latest.close as number;
+    const previousClose = previous?.close as number | undefined;
+
+    const change = previousClose !== undefined
+        ? price - previousClose
+        : 0;
+
+    const changePercent = previousClose
+        ? (change / previousClose) * 100
+        : 0;
+
+    return {
+        symbol: yahooSymbol,
+        price,
+        previousClose: previousClose ?? price,
+        change,
+        changePercent,
+        date: new Date(latest.timestamp * 1000),
+    };
 }
