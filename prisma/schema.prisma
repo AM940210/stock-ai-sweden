@@ -16,8 +16,13 @@ model Stock {
   sector      String?
   industry    String?
 
-  currentPrice Float?
-  currency     String?
+  currentPrice        Float?
+  previousClose       Float?
+  dailyChange         Float?
+  dailyChangePercent  Float?
+  priceUpdateAt       DateTime?
+  
+  currency            String?
 
   recommendations Recommendation[]
 
