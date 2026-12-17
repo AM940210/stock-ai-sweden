@@ -29,6 +29,10 @@ export async function POST() {
                     },
                     data: {
                         currentPrice: latest.price,
+                        previousClose: latest.previousClose,
+                        dailyChange: latest.change,
+                        dailyChangePercent: latest.changePercent,
+                        priceUpdatedAt: latest.date,
                     },
                 });
 

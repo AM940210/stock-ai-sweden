@@ -20,7 +20,7 @@ model Stock {
   previousClose       Float?
   dailyChange         Float?
   dailyChangePercent  Float?
-  priceUpdateAt       DateTime?
+  priceUpdatedAt       DateTime?
   
   currency            String?
 
