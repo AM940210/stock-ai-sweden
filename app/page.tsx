@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { symbol } from "zod";
-import { tr } from "zod/locales";
 
 type Stock = {
     symbol: string;
@@ -16,6 +14,11 @@ type Stock = {
     technicalScore: number;
     analysisStatus: string;
     missingData: string[];
+    currentPrice: number | null;
+    previousClose: number | null;
+    dailyChange: number | null;
+    dailyChangePercent: number | null;
+    priceUpdatedAt: string | null;
     technical: {
       close: number;
       sma20: number | null;
@@ -93,6 +96,23 @@ export default function Home() {
       currency,
       maximumFractionDigits: 2,
     }).format(price);
+  }
+
+  function formatChange(value: number | null) {
+    if (value === null || !Number.isFinite(value)) return "-";
+
+    const formatted = Math.abs(value).toFixed(2);
+
+    if (value > 0) return `+${formatted}`;
+    if (value < 0) return `-${formatted}`;
+
+    return "0.00";
+  }
+
+  function formatUpdateDate(value: string | null) {
+    if (!value) return "Not available";
+
+    return new Date(value).toLocaleDateString("sv-SE");
   }
 
   function getScoreColor(score: number) {
@@ -328,7 +348,8 @@ export default function Home() {
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-5 py-4">Company</th>
-                    <th className="px-5 py-4">Price</th>
+                    <th className="px-5 py-4">Latest price</th>
+                    <th className="px-5 py-4">Daily change</th>
                     <th className="px-5 py-4">Score</th>
                     <th className="px-5 py-4">RSI</th>
                     <th className="px-5 py-4">MACD</th>
@@ -341,7 +362,7 @@ export default function Home() {
                   {loading && (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={7}
                         className="px-5 py-10 text-center text-slate-500"
                       >
                         Loading stock data...
@@ -372,9 +393,47 @@ export default function Home() {
                         </td>
 
                         <td className="px-5 py-4 font-medium">
-                          {formatPrice(
-                            stock.technical?.close,
-                            stock.currency
+                          <p className="font-semibold">
+                            {formatPrice(
+                              stock.currentPrice ?? stock.technical?.close ?? undefined,
+                              stock.currency
+                            )}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-400">
+                            Updated: {formatUpdateDate(stock.priceUpdatedAt)}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          {stock.dailyChangePercent !== null ? (
+                            <div>
+                              <span
+                                className={`font-semibold ${
+                                  stock.dailyChangePercent > 0
+                                    ? "text-emerald-600"
+                                    : stock.dailyChangePercent < 0
+                                      ? "text-red-600"
+                                      : "text-slate-500"
+                                }`}
+                              >
+                                {formatChange(stock.dailyChange)} SEK
+                              </span>
+
+                              <p
+                                className={`mt-1 text-xs font-medium ${
+                                  stock.dailyChangePercent > 0
+                                    ? "text-emerald-600"
+                                    : stock.dailyChangePercent < 0
+                                      ? "text-red-600"
+                                      : "text-slate-500"
+                                }`}
+                              >
+                                {formatChange(stock.dailyChangePercent)}%
+                              </p>
+                            </div>
+                          ) : (
+                            "-"
                           )}
                         </td>
 
@@ -410,7 +469,7 @@ export default function Home() {
                     filteredStocks.length === 0 && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={7}
                           className="px-5 py-10 text-center text-slate-500"
                         >
                           No stocks found.

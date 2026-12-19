@@ -125,6 +125,13 @@ export async function GET(request: NextRequest) {
                 sector: stock.sector,
                 industry: stock.industry,
 
+                // Latest stock price information
+                currentPrice: stock.currentPrice,
+                previousClose: stock.previousClose,
+                dailyChange: stock.dailyChange,
+                dailyChangePercent: stock.dailyChangePercent,
+                pricesUpdatedAt: stock.priceUpdatedAt,
+
                 score: score.score,
                 label: score.label,
 
