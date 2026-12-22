@@ -18,7 +18,7 @@ type Stock = {
     previousClose: number | null;
     dailyChange: number | null;
     dailyChangePercent: number | null;
-    priceUpdatedAt: string | null;
+    pricesUpdatedAt: string | null;
     technical: {
       close: number;
       sma20: number | null;
@@ -401,7 +401,7 @@ export default function Home() {
                           </p>
 
                           <p className="mt-1 text-xs text-slate-400">
-                            Updated: {formatUpdateDate(stock.priceUpdatedAt)}
+                            Updated: {formatUpdateDate(stock.pricesUpdatedAt)}
                           </p>
                         </td>
 
