@@ -123,7 +123,7 @@ async function main() {
         }
 
         console.log(
-            `${existing ? "UPDATED" : "ADDED"} ${symbol} - {stock.name}`
+            `${existing ? "UPDATED" : "ADDED"} ${symbol} - ${stock.name}`
         );
     }
 
